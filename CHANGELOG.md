@@ -4,6 +4,12 @@ All notable changes to Volume Split are documented here. Versions follow the `x.
 
 ## [Unreleased]
 
+## [1.0] - 2027-01-01
+
+### Changed
+
+- Install instructions: recent Homebrew versions refuse casks from an untrusted third-party tap, so the README and the tap now include the one-time `brew trust elkwaet/volume-split` step.
+
 ## [0.9] - 2027-01-01
 
 ### Added

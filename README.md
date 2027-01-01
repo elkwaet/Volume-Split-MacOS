@@ -8,7 +8,7 @@ A tiny macOS menu bar app that lets you set the output volume of each applicatio
 
 It is built to stay light on resources and relies only on what macOS already provides (Core Audio process taps). No audio driver and no kernel extension to install.
 
-> **Status: early development (v0.9).** The menu lists the applications that are playing sound, each with a volume slider from 0 to 100 %. See [CHANGELOG.md](CHANGELOG.md) for progress.
+> **Status: v1.0.** The menu lists the applications that are playing sound, each with a volume slider from 0 to 100 %. See [CHANGELOG.md](CHANGELOG.md) for progress.
 
 ## Requirements
 
@@ -21,8 +21,11 @@ It is built to stay light on resources and relies only on what macOS already pro
 
 ```sh
 brew tap elkwaet/volume-split
+brew trust elkwaet/volume-split
 brew install --cask volume-split
 ```
+
+Recent Homebrew versions refuse to load casks from third-party taps until you trust them (`Refusing to load cask … from untrusted tap`). `brew trust` is that one-time confirmation, and it only applies to this tap. Older Homebrew versions do not have the command: skip that line.
 
 ### With the disk image
 
