@@ -4,6 +4,12 @@ All notable changes to Volume Split are documented here. Versions follow the `x.
 
 ## [Unreleased]
 
+## [1.1] - 2027-01-01
+
+### Changed
+
+- README: screenshots of the menu, of the Gatekeeper steps (Open Anyway) and of the audio permission prompt.
+
 ## [1.0] - 2027-01-01
 
 ### Changed

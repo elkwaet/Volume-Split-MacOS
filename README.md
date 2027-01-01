@@ -10,6 +10,10 @@ It is built to stay light on resources and relies only on what macOS already pro
 
 > **Status: v1.0.** The menu lists the applications that are playing sound, each with a volume slider from 0 to 100 %. See [CHANGELOG.md](CHANGELOG.md) for progress.
 
+<p align="center">
+  <img src="docs/images/menu.png" width="315" alt="The Volume Split menu: one slider per application that is playing sound">
+</p>
+
 ## Requirements
 
 - macOS 14.2 or later
@@ -42,6 +46,16 @@ Volume Split is **not notarized by Apple**. macOS Gatekeeper will therefore warn
 1. Try to open the app once. macOS blocks it.
 2. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Volume Split.
 
+<p align="center">
+  <img src="docs/images/gatekeeper-open-anyway.png" width="462" alt="System Settings, Privacy and Security: the Open Anyway button next to the blocked VolumeSplit app">
+</p>
+
+3. Confirm with **Open Anyway** in the dialog that follows.
+
+<p align="center">
+  <img src="docs/images/gatekeeper-dialog.png" width="245" alt="macOS dialog asking to open VolumeSplit, with the Open Anyway button">
+</p>
+
 If you prefer the command line, remove the quarantine flag instead:
 
 ```sh
@@ -50,7 +64,11 @@ xattr -dr com.apple.quarantine "/Applications/VolumeSplit.app"
 
 ### Audio permission
 
-The first time Volume Split adjusts an application, macOS asks for permission to record system audio (listed under **Screen & System Audio Recording**). The app needs it to capture an application's sound and play it back at the volume you chose. Nothing is recorded to disk or sent anywhere.
+The first time Volume Split adjusts an application, macOS asks for permission to record system audio (listed under **Screen & System Audio Recording**). The app needs it to capture an application's sound and play it back at the volume you chose. Nothing is recorded to disk or sent anywhere. Click **Allow**.
+
+<p align="center">
+  <img src="docs/images/audio-permission.png" width="350" alt="macOS asking to allow VolumeSplit to record system audio">
+</p>
 
 If you answer "Don't Allow", Volume Split cannot change any volume and the menu says so; enable it in **System Settings → Privacy & Security → Screen & System Audio Recording** (*System Audio Recording Only*). Because the app is not signed with a developer certificate, macOS may ask again after an update.
 
