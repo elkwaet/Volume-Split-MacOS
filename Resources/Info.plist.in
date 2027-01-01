@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Volume Split</string>
+    <key>CFBundleDisplayName</key>
+    <string>Volume Split</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.elkwaet.VolumeSplit</string>
+    <key>CFBundleExecutable</key>
+    <string>VolumeSplit</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>__VERSION__</string>
+    <key>CFBundleVersion</key>
+    <string>__VERSION__</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.2</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Volume Split needs to capture the audio of the applications you adjust, so it can change their volume.</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+</dict>
+</plist>
