@@ -81,6 +81,12 @@ public enum AppGrouper {
         return nil
     }
 
+    /// Path of this application's own bundle, or nil when running outside an app (tests, `swift run`).
+    public static var ownAppPath: String? {
+        let path = Bundle.main.bundlePath
+        return path.hasSuffix(".app") ? path : nil
+    }
+
     /// True for executables that belong to the operating system itself (daemons, helpers).
     public static func isSystemPath(_ path: String) -> Bool {
         let prefixes = ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/Library/Apple/"]
@@ -95,6 +101,7 @@ public enum AppGrouper {
     public static func groups(
         for processes: [AudioProcess],
         excluding ownPID: pid_t = ProcessInfo.processInfo.processIdentifier,
+        excludingAppPath ownApp: String? = AppGrouper.ownAppPath,
         processPath: (pid_t) -> String? = SystemProcessInfo.path(of:),
         parent: (pid_t) -> pid_t? = SystemProcessInfo.parent(of:),
         displayName: (String) -> String = SystemProcessInfo.displayName(ofAppAt:)
@@ -111,6 +118,10 @@ public enum AppGrouper {
                 namesByPath[executable] = (executable as NSString).lastPathComponent
             }
         }
+
+        // This app never lists or captures itself, nor another running copy of itself:
+        // capturing the sound that another copy plays back would mute it.
+        if let ownApp { processesByPath.removeValue(forKey: ownApp) }
 
         return processesByPath
             .map { path, members in

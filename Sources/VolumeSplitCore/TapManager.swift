@@ -29,6 +29,7 @@ public final class TapManager {
     private var entries: [String: Entry] = [:]
     private var listener: HALListener?
     private var currentOutputUID: String?
+    private var restoreRetriesPending = false
     private var watchdogTimer: Timer?
     private let defaults: UserDefaults
     private static let savedLevelsKey = "levels"
@@ -59,9 +60,11 @@ public final class TapManager {
         entries.values.map(\.group).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    /// Volume of an application in percent: 100 when it is not adjusted.
+    /// Volume of an application in percent. An application that has no tap right now still
+    /// shows the volume the user chose for it, because it is applied again as soon as it plays.
+    /// 100 when it was never adjusted.
     public func level(of group: AppGroup) -> Int {
-        entries[group.path]?.percent ?? 100
+        entries[group.path]?.percent ?? savedLevels[group.path] ?? 100
     }
 
     /// Consecutive rebuilds triggered by a silent capture, for diagnostics and tests.
@@ -114,11 +117,15 @@ public final class TapManager {
 
     /// Applies the saved levels to the applications that are running now.
     /// Called at launch, and again whenever an application starts using audio.
-    public func restoreSavedLevels() {
+    ///
+    /// At launch, only if the permission is known to be granted, so that macOS never asks for it
+    /// unexpectedly when the app starts. Later, as long as it is not denied: the permission
+    /// reading of a running process can be out of date right after the user answered the
+    /// question, so an undecided state must not stop a volume from being restored.
+    public func restoreSavedLevels(atLaunch: Bool = false) {
         let saved = savedLevels
-        // Only when the permission is known to be granted: creating a tap without it would
-        // either fail or make macOS ask for the permission at launch, unexpectedly.
-        if !saved.isEmpty, [.authorized, .unknown].contains(AudioPermission.current()) {
+        let allowed: [AudioPermission] = atLaunch ? [.authorized, .unknown] : [.authorized, .unknown, .notDetermined]
+        if !saved.isEmpty, allowed.contains(AudioPermission.current()) {
             let groups = AppGrouper.groups(for: AudioProcessList.allProcesses())
             for group in groups where entries[group.path] == nil {
                 guard let level = saved[group.path] else { continue }
@@ -195,6 +202,7 @@ public final class TapManager {
     private func audioConfigurationChanged() {
         pruneQuitApplications()
         restoreSavedLevels()
+        scheduleRestoreRetries()
         guard !entries.isEmpty else { return }
 
         // A new output device invalidates every aggregate device, so rebuild everything.
@@ -204,6 +212,22 @@ public final class TapManager {
             return
         }
         refreshMembership()
+    }
+
+    /// A new audio process is announced before its details can be read, and a command line tool
+    /// such as `say` only starts playing a moment later. Look again a few times, so that a
+    /// saved volume is applied as soon as the process can be identified.
+    private func scheduleRestoreRetries() {
+        guard !savedLevels.isEmpty, !restoreRetriesPending else { return }
+        restoreRetriesPending = true
+        let delays: [TimeInterval] = [0.3, 1.0, 2.5]
+        for (index, delay) in delays.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self else { return }
+                self.restoreSavedLevels()
+                if index == delays.count - 1 { self.restoreRetriesPending = false }
+            }
+        }
     }
 
     /// Widens (or narrows) each tap to the audio processes its application owns now.
@@ -224,7 +248,6 @@ public final class TapManager {
             stopAll()
             return
         }
-        let permission = AudioPermission.current()
         for (path, var entry) in entries {
             let stats = entry.session.stats()
             let energy = stats.inputSquareSum - entry.lastStats.inputSquareSum
@@ -232,14 +255,7 @@ public final class TapManager {
             let outputting = AudioProcessList.isAnyOutputting(entry.group.objectIDs)
             let rebuildNow = entry.watchdog.tick(inputEnergy: energy, processIsOutputting: outputting)
             entries[path] = entry
-            if rebuildNow, permission == .notDetermined {
-                // Silence while the permission is not granted: rebuilding cannot help, and the
-                // application is muted for nothing. Give its sound back.
-                entry.session.stop()
-                entries.removeValue(forKey: path)
-                AppLog.info("tap removed, audio permission not granted: \(entry.group.name)")
-                updateMonitoring()
-            } else if rebuildNow {
+            if rebuildNow {
                 rebuild(path, group: nil, reason: "silent capture while \(entry.group.name) plays", askedByWatchdog: true)
             }
         }

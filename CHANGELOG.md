@@ -4,6 +4,20 @@ All notable changes to Volume Split are documented here. Versions follow the `x.
 
 ## [Unreleased]
 
+## [0.7] - 2027-01-01
+
+### Fixed
+
+- When an application stopped playing and started again (a new `say`, a browser that restarts its audio), its volume came back to 100 % instead of the value you had chosen. The chosen volume is now shown in the menu even while the application is silent, and applied again as soon as it plays, within about a second.
+- A volume could be lost when the audio permission was read as "undecided" by a running copy right after you allowed it: an undecided state no longer stops a volume from being applied or removes a running capture.
+- Two copies of Volume Split running at once captured each other's sound and made applications cut out and crackle. A second copy now exits at once, and the app never lists or captures itself.
+- Crackles when the Mac was busy: the audio callback now runs on the system's real-time audio thread.
+- An unknown command line option no longer starts the app; it prints the list of options.
+
+### Changed
+
+- The self-tests start their test processes outside the app, so they can never touch a running copy.
+
 ## [0.6] - 2027-01-01
 
 ### Fixed

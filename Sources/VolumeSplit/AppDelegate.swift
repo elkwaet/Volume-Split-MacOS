@@ -40,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = item
 
         // Bring back the volumes chosen in a previous session.
-        taps.restoreSavedLevels()
+        taps.restoreSavedLevels(atLaunch: true)
 
         // After a sleep the audio hardware may have changed: rebuild the taps.
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -157,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let warning = NSMenuItem(title: "Audio permission missing: volumes cannot be changed", action: nil, keyEquivalent: "")
             warning.isEnabled = false
             menu.addItem(warning)
-            let open = NSMenuItem(title: "Open System Settings…", action: #selector(openAudioSettings), keyEquivalent: "")
+            let open = NSMenuItem(title: "Open System Settings… (then restart the app)", action: #selector(openAudioSettings), keyEquivalent: "")
             open.target = self
             menu.addItem(open)
         } else if let lastError {

@@ -10,6 +10,8 @@ import Foundation
 ///         taps a `say` process, starts a second one and checks that the tap widens to cover it;
 ///     VolumeSplit --selftest-watchdog <silent audio file>
 ///         taps a process playing digital silence and checks that rebuilds stop at their cap;
+///     VolumeSplit --selftest-resume
+///         lowers a `say`, lets it end, starts another one and checks that it gets the same volume by itself;
 ///     VolumeSplit --selftest-restore
 ///         lowers a `say` process, drops every tap, and checks that the saved volume is applied again.
 public enum TapSelfTest {
@@ -108,33 +110,49 @@ public enum TapSelfTest {
         }
     }
 
-    /// A `say` started from here belongs to this app in the process tree, so it is found
-    /// through its process id rather than its name.
+    /// Starts test processes that do not belong to this app in the process tree: they are
+    /// launched through a shell that exits, so that they are orphans. They are then listed as
+    /// themselves ("say"), and can never be mistaken for the running app or its other copies.
     private final class SayRig {
-        var spawned: [Process] = []
+        var pids: [pid_t] = []
 
-        func speak(_ text: String) -> Process? {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/say")
-            process.arguments = ["-v", "Daniel", text]
-            do { try process.run() } catch { return nil }
-            spawned.append(process)
-            return process
+        func spawn(_ executable: String, _ arguments: [String]) -> pid_t? {
+            let quoted = ([executable] + arguments).map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+            let shell = Process()
+            shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+            shell.arguments = ["-c", "nohup " + quoted.joined(separator: " ") + " >/dev/null 2>&1 & echo $!"]
+            let output = Pipe()
+            shell.standardOutput = output
+            do { try shell.run() } catch { return nil }
+            shell.waitUntilExit()
+            let text = String(data: output.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            guard let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
+            pids.append(pid)
+            return pid
         }
 
-        func waitForGroup(of process: Process) -> AppGroup? {
+        func speak(_ text: String) -> pid_t? {
+            spawn("/usr/bin/say", ["-v", "Daniel", text])
+        }
+
+        func waitForGroup(ofPID pid: pid_t) -> AppGroup? {
             for _ in 0..<40 {
                 Thread.sleep(forTimeInterval: 0.25)
                 let groups = AppGrouper.groups(for: AudioProcessList.outputtingProcesses())
-                if let group = groups.first(where: { $0.processIDs.contains(process.processIdentifier) }) {
+                if let group = groups.first(where: { $0.processIDs.contains(pid) }) {
                     return group
                 }
             }
             return nil
         }
 
+        func stop(_ pid: pid_t) {
+            kill(pid, SIGTERM)
+            for _ in 0..<20 where kill(pid, 0) == 0 { Thread.sleep(forTimeInterval: 0.1) }
+        }
+
         func finish() {
-            spawned.forEach { if $0.isRunning { $0.terminate() } }
+            pids.forEach { kill($0, SIGTERM) }
         }
     }
 
@@ -158,7 +176,7 @@ public enum TapSelfTest {
             UserDefaults.standard.removePersistentDomain(forName: "VolumeSplitSelfTest")
         }
 
-        guard let firstSay = rig.speak(longSentence), let first = rig.waitForGroup(of: firstSay) else {
+        guard let firstSay = rig.speak(longSentence), let first = rig.waitForGroup(ofPID: firstSay) else {
             AppLog.info("selftest-late: the first say never appeared in the playing list")
             return 2
         }
@@ -202,7 +220,7 @@ public enum TapSelfTest {
             UserDefaults.standard.removePersistentDomain(forName: "VolumeSplitSelfTest")
         }
 
-        guard let say = rig.speak(longSentence), let group = rig.waitForGroup(of: say) else {
+        guard let say = rig.speak(longSentence), let group = rig.waitForGroup(ofPID: say) else {
             AppLog.info("selftest-restore: the say process never appeared in the playing list")
             return 2
         }
@@ -239,21 +257,15 @@ public enum TapSelfTest {
     public static func runWatchdog(silentFile: String) -> Int32 {
         AppLog.echoToStandardOutput = true
         let manager = TapManager(defaults: makeTestDefaults())
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
-        process.arguments = [silentFile]
+        let rig = SayRig()
         defer {
             onMain { manager.stopAll() }
-            if process.isRunning { process.terminate() }
+            rig.finish()
             UserDefaults.standard.removePersistentDomain(forName: "VolumeSplitSelfTest")
         }
-        do { try process.run() } catch {
-            AppLog.info("selftest-watchdog: could not start afplay: \(error)")
-            return 2
-        }
 
-        let rig = SayRig()
-        guard let group = rig.waitForGroup(of: process) else {
+        guard let player = rig.spawn("/usr/bin/afplay", [silentFile]),
+              let group = rig.waitForGroup(ofPID: player) else {
             AppLog.info("selftest-watchdog: afplay never appeared in the playing list")
             return 2
         }
@@ -275,6 +287,60 @@ public enum TapSelfTest {
             return 0
         }
         AppLog.info("selftest-watchdog: FAIL")
+        return 1
+    }
+
+    /// Lowers a `say`, lets it end, starts another one, and checks that the new process gets the
+    /// same volume on its own, with nobody calling anything: this is what happens when an
+    /// application stops playing and starts again.
+    public static func runResume() -> Int32 {
+        AppLog.echoToStandardOutput = true
+        let manager = TapManager(defaults: makeTestDefaults())
+        let rig = SayRig()
+        defer {
+            onMain { manager.stopAll() }
+            rig.finish()
+            UserDefaults.standard.removePersistentDomain(forName: "VolumeSplitSelfTest")
+        }
+
+        guard let first = rig.speak(longSentence), let group = rig.waitForGroup(ofPID: first) else {
+            AppLog.info("selftest-resume: the first say never appeared in the playing list")
+            return 2
+        }
+        do {
+            try onMain { try manager.setLevel(40, for: group) }
+        } catch {
+            AppLog.info("selftest-resume: FAIL, \(error)")
+            return 1
+        }
+        AppLog.info("selftest-resume: first say lowered to 40 %")
+
+        // The first process ends: its tap goes away, the chosen volume is kept.
+        rig.stop(first)
+        for _ in 0..<20 {
+            Thread.sleep(forTimeInterval: 0.25)
+            if onMain({ manager.tappedGroups.isEmpty }) { break }
+        }
+        AppLog.info("selftest-resume: first say ended, taps now: \(onMain { manager.tappedGroups.count })")
+
+        guard let second = rig.speak(longSentence) else {
+            AppLog.info("selftest-resume: could not start the second say")
+            return 2
+        }
+        var resumed = false
+        for _ in 0..<40 where !resumed {
+            Thread.sleep(forTimeInterval: 0.25)
+            resumed = onMain {
+                manager.tappedGroups.contains { $0.processIDs.contains(second) }
+                    && manager.level(of: group) == 40
+            }
+        }
+        AppLog.info("selftest-resume: second say tapped at 40 %: \(resumed)")
+        if resumed {
+            AppLog.info("selftest-resume: PASS (the volume came back by itself)")
+            return 0
+        }
+        AppLog.info("selftest-resume: FAIL")
         return 1
     }
 

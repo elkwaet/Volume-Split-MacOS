@@ -53,7 +53,6 @@ public final class TapSession {
     private var ioProcID: AudioDeviceIOProcID?
     private(set) public var isRunning = false
 
-    private let queue = DispatchQueue(label: "volume-split.tap", qos: .userInteractive)
     // Shared with the audio thread: plain memory, no locks and no allocation while playing.
     // Target gain, written by the main thread.
     private let gainPointer = UnsafeMutablePointer<Float>.allocate(capacity: 1)
@@ -146,7 +145,9 @@ public final class TapSession {
         let gain = gainPointer
         let current = currentGainPointer
         let meters = meters
-        status = AudioDeviceCreateIOProcIDWithBlock(&ioProcID, aggregateID, queue) {
+        // A nil queue runs the callback on the system's real-time audio thread, which keeps
+        // playing smoothly even when the Mac is busy (a compile, a big download).
+        status = AudioDeviceCreateIOProcIDWithBlock(&ioProcID, aggregateID, nil) {
             _, inputData, _, outputData, _ in
             TapSession.process(
                 inputData: inputData, outputData: outputData,
