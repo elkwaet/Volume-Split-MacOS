@@ -83,7 +83,7 @@ import Testing
             12: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
             21: "/Applications/VLC.app/Contents/MacOS/VLC",
             31: "/usr/sbin/coreaudiod",
-            99: "/Applications/Volume Split.app/Contents/MacOS/VolumeSplit",
+            99: "/Applications/VolumeSplit.app/Contents/MacOS/VolumeSplit",
         ]
         let processes = paths.keys.sorted().map { AudioProcess(objectID: UInt32($0), pid: $0, bundleID: nil) }
 

@@ -4,6 +4,17 @@ All notable changes to Volume Split are documented here. Versions follow the `x.
 
 ## [Unreleased]
 
+## [0.8] - 2027-01-01
+
+### Changed
+
+- The application file is now named `VolumeSplit.app` (no space). It is still shown as "Volume Split" in Launchpad, Spotlight and the menu bar. If you installed an earlier version by hand, delete the old `Volume Split.app` from Applications; "Launch at login" must be turned off and on again from the new copy.
+
+### Added
+
+- Each release now includes a disk image, `VolumeSplit-<version>.dmg`: open it and drag Volume Split onto the Applications shortcut.
+- `scripts/bundle.sh --dmg` builds that disk image, and `DIST_DIR` lets it build somewhere else than `dist`.
+
 ## [0.7] - 2027-01-01
 
 ### Fixed

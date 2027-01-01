@@ -4,7 +4,7 @@ A tiny macOS menu bar app that lets you set the output volume of each applicatio
 
 It is built to stay light on resources and relies only on what macOS already provides (Core Audio process taps). No audio driver and no kernel extension to install.
 
-> **Status: early development (v0.7).** The menu lists the applications that are playing sound, each with a volume slider from 0 to 100 %. See [CHANGELOG.md](CHANGELOG.md) for progress.
+> **Status: early development (v0.8).** The menu lists the applications that are playing sound, each with a volume slider from 0 to 100 %. See [CHANGELOG.md](CHANGELOG.md) for progress.
 
 ## Requirements
 
@@ -13,17 +13,32 @@ It is built to stay light on resources and relies only on what macOS already pro
 
 ## Install
 
-Volume Split is **not notarized by Apple**. macOS Gatekeeper will therefore warn you the first time you open it. This is expected for a free, open source app distributed without a paid developer account.
+### With Homebrew
 
-1. Download the latest `.zip` from the Releases page and unzip it.
-2. Move `Volume Split.app` to `/Applications`.
-3. Try to open it once. macOS blocks it.
-4. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Volume Split.
+```sh
+brew tap elkwaet/volume-split
+brew install --cask volume-split
+```
+
+### With the disk image
+
+1. Download `VolumeSplit-<version>.dmg` from the Releases page and open it.
+2. Drag **VolumeSplit** onto the **Applications** shortcut. The app is named *Volume Split* in Launchpad and Spotlight.
+3. Eject the disk image, then open Volume Split from Launchpad or Spotlight.
+
+A `.zip` is also attached to each release: unzip it and move `VolumeSplit.app` to `/Applications`.
+
+### First launch and Gatekeeper
+
+Volume Split is **not notarized by Apple**. macOS Gatekeeper will therefore warn you the first time you open it when it comes from the disk image or the zip (the Homebrew cask removes that warning for you). This is expected for a free, open source app distributed without a paid developer account.
+
+1. Try to open the app once. macOS blocks it.
+2. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Volume Split.
 
 If you prefer the command line, remove the quarantine flag instead:
 
 ```sh
-xattr -dr com.apple.quarantine "/Applications/Volume Split.app"
+xattr -dr com.apple.quarantine "/Applications/VolumeSplit.app"
 ```
 
 ### Audio permission
@@ -36,8 +51,8 @@ If you answer "Don't Allow", Volume Split cannot change any volume and the menu 
 
 - The log is in `~/Library/Logs/VolumeSplit/volume-split.log`.
 - If the menu says the audio permission is missing, or an application goes silent instead of quieter, check **System Settings → Privacy & Security → Screen & System Audio Recording** and make sure Volume Split is allowed under *System Audio Recording Only*.
-- **Copy diagnostics** in the menu copies a report you can paste into a bug report. Without the menu: `"/Applications/Volume Split.app/Contents/MacOS/VolumeSplit" --diagnostics`.
-- A headless check is available: while an application plays sound, run `"/Applications/Volume Split.app/Contents/MacOS/VolumeSplit" --selftest <application name>`. It prints the measured levels and a PASS or FAIL verdict.
+- **Copy diagnostics** in the menu copies a report you can paste into a bug report. Without the menu: `"/Applications/VolumeSplit.app/Contents/MacOS/VolumeSplit" --diagnostics`.
+- A headless check is available: while an application plays sound, run `"/Applications/VolumeSplit.app/Contents/MacOS/VolumeSplit" --selftest <application name>`. It prints the measured levels and a PASS or FAIL verdict.
 
 ## Build from source
 
@@ -47,8 +62,9 @@ You only need the Xcode Command Line Tools (no full Xcode).
 cd app
 swift build -c release        # debug-friendly build
 swift test                    # unit tests
-scripts/bundle.sh             # universal "Volume Split.app" in dist/, signed ad hoc
+scripts/bundle.sh             # universal VolumeSplit.app in dist/, signed ad hoc
 scripts/bundle.sh --zip       # same, plus a zip and its SHA-256
+scripts/bundle.sh --dmg       # same, plus a disk image (drag to Applications)
 ```
 
 During development you can set `SIGN_IDENTITY` to a local self-signed certificate so macOS keeps the audio permission across rebuilds.
