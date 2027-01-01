@@ -126,8 +126,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     icon: icon(forAppAt: group.path),
                     percent: taps.level(of: group)
                 )
-                row.onChange = { [weak self] percent in
-                    self?.setLevel(percent, for: group)
+                row.onChange = { [weak self, weak row] percent in
+                    guard let self, let row else { return }
+                    if !self.setLevel(percent, for: group) {
+                        // The volume could not be changed: show the slider where it really is.
+                        row.setPercent(self.taps.level(of: group))
+                    }
                 }
                 row.onMuteToggle = { [weak self, weak row] in
                     guard let self, let row else { return }
@@ -138,8 +142,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     } else {
                         target = self.volumeBeforeMute[group.path] ?? 100
                     }
-                    row.setPercent(target)
-                    self.setLevel(target, for: group)
+                    if self.setLevel(target, for: group) {
+                        row.setPercent(target)
+                    }
                 }
                 let item = NSMenuItem()
                 item.view = row
@@ -147,7 +152,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
-        if let lastError {
+        if AudioPermission.current() == .denied {
+            menu.addItem(.separator())
+            let warning = NSMenuItem(title: "Audio permission missing: volumes cannot be changed", action: nil, keyEquivalent: "")
+            warning.isEnabled = false
+            menu.addItem(warning)
+            let open = NSMenuItem(title: "Open System Settings…", action: #selector(openAudioSettings), keyEquivalent: "")
+            open.target = self
+            menu.addItem(open)
+        } else if let lastError {
             menu.addItem(.separator())
             let errorItem = NSMenuItem(title: lastError, action: nil, keyEquivalent: "")
             errorItem.isEnabled = false
@@ -206,13 +219,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AppLog.info("diagnostics copied to the clipboard")
     }
 
-    private func setLevel(_ percent: Int, for group: AppGroup) {
+    @objc private func openAudioSettings() {
+        NSWorkspace.shared.open(AudioPermission.settingsURL)
+    }
+
+    /// Returns false when the volume could not be changed.
+    @discardableResult
+    private func setLevel(_ percent: Int, for group: AppGroup) -> Bool {
         do {
             try taps.setLevel(percent, for: group)
             lastError = nil
+            return true
         } catch {
             lastError = "Could not adjust \(group.name): \(error)"
             AppLog.info("setLevel failed for \(group.name): \(error)")
+            shownGroups = nil
+            return false
         }
     }
 

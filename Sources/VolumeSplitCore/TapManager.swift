@@ -98,6 +98,9 @@ public final class TapManager {
             save(percent, forPath: group.path)
             return
         }
+        // Never capture without the permission: the capture would be silent and the
+        // application would be muted for nothing.
+        guard AudioPermission.current() != .denied else { throw TapError.permissionDenied }
         // Capture every audio process of the application, playing or not, so that a
         // helper that starts playing later is already covered.
         let members = Self.fullGroup(matching: group) ?? group
@@ -113,7 +116,9 @@ public final class TapManager {
     /// Called at launch, and again whenever an application starts using audio.
     public func restoreSavedLevels() {
         let saved = savedLevels
-        if !saved.isEmpty {
+        // Only when the permission is known to be granted: creating a tap without it would
+        // either fail or make macOS ask for the permission at launch, unexpectedly.
+        if !saved.isEmpty, [.authorized, .unknown].contains(AudioPermission.current()) {
             let groups = AppGrouper.groups(for: AudioProcessList.allProcesses())
             for group in groups where entries[group.path] == nil {
                 guard let level = saved[group.path] else { continue }
@@ -213,6 +218,13 @@ public final class TapManager {
     }
 
     private func watchdogTick() {
+        // The permission can be withdrawn while taps are running: give the sound back at once.
+        if !entries.isEmpty, AudioPermission.current() == .denied {
+            AppLog.info("audio permission withdrawn: every tap stopped")
+            stopAll()
+            return
+        }
+        let permission = AudioPermission.current()
         for (path, var entry) in entries {
             let stats = entry.session.stats()
             let energy = stats.inputSquareSum - entry.lastStats.inputSquareSum
@@ -220,7 +232,14 @@ public final class TapManager {
             let outputting = AudioProcessList.isAnyOutputting(entry.group.objectIDs)
             let rebuildNow = entry.watchdog.tick(inputEnergy: energy, processIsOutputting: outputting)
             entries[path] = entry
-            if rebuildNow {
+            if rebuildNow, permission == .notDetermined {
+                // Silence while the permission is not granted: rebuilding cannot help, and the
+                // application is muted for nothing. Give its sound back.
+                entry.session.stop()
+                entries.removeValue(forKey: path)
+                AppLog.info("tap removed, audio permission not granted: \(entry.group.name)")
+                updateMonitoring()
+            } else if rebuildNow {
                 rebuild(path, group: nil, reason: "silent capture while \(entry.group.name) plays", askedByWatchdog: true)
             }
         }

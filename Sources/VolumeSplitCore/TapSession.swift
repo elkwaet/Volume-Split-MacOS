@@ -5,6 +5,7 @@ import Foundation
 public enum TapError: Error, CustomStringConvertible {
     case noProcesses
     case noOutputDevice
+    case permissionDenied
     case createTapFailed(OSStatus)
     case createAggregateFailed(OSStatus)
     case createIOProcFailed(OSStatus)
@@ -14,6 +15,8 @@ public enum TapError: Error, CustomStringConvertible {
         switch self {
         case .noProcesses: return "no audio process to tap"
         case .noOutputDevice: return "no default output device"
+        case .permissionDenied:
+            return "audio permission missing: allow Volume Split in System Settings > Privacy & Security > Screen & System Audio Recording"
         case .createTapFailed(let status):
             return "could not create the tap (status \(status)); is the audio permission granted?"
         case .createAggregateFailed(let status): return "could not create the aggregate device (status \(status))"

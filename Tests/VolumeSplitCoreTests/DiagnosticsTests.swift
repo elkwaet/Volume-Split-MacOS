@@ -23,3 +23,11 @@ import Testing
         """)
     }
 }
+
+@Suite struct AudioPermissionTests {
+    @Test func theSystemValueIsMappedToAState() {
+        #expect(AudioPermission.interpret(0) == .authorized)
+        #expect(AudioPermission.interpret(1) == .denied)
+        #expect(AudioPermission.interpret(2) == .notDetermined)
+    }
+}

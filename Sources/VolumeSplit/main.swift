@@ -5,6 +5,12 @@ import VolumeSplitCore
 // It runs the tap check and exits without showing anything.
 let arguments = Array(CommandLine.arguments.dropFirst())
 
+// `VolumeSplit --permission` prints the state of the audio permission and exits.
+if arguments.first == "--permission" {
+    print("\(AudioPermission.current()) (raw \(AudioPermission.rawValue().map(String.init) ?? "n/a"))")
+    exit(0)
+}
+
 // `VolumeSplit --diagnostics` prints the same report as the "Copy diagnostics" menu entry.
 if arguments.first == "--diagnostics" {
     let playing = AppGrouper.groups(for: AudioProcessList.outputtingProcesses()).map(\.name)

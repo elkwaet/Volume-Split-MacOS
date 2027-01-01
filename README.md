@@ -4,7 +4,7 @@ A tiny macOS menu bar app that lets you set the output volume of each applicatio
 
 It is built to stay light on resources and relies only on what macOS already provides (Core Audio process taps). No audio driver and no kernel extension to install.
 
-> **Status: early development (v0.5).** The menu lists the applications that are playing sound, each with a volume slider from 0 to 100 %. See [CHANGELOG.md](CHANGELOG.md) for progress.
+> **Status: early development (v0.6).** The menu lists the applications that are playing sound, each with a volume slider from 0 to 100 %. See [CHANGELOG.md](CHANGELOG.md) for progress.
 
 ## Requirements
 
@@ -30,10 +30,12 @@ xattr -dr com.apple.quarantine "/Applications/Volume Split.app"
 
 The first time Volume Split adjusts an application, macOS asks for permission to record system audio (listed under **Screen & System Audio Recording**). The app needs it to capture an application's sound and play it back at the volume you chose. Nothing is recorded to disk or sent anywhere.
 
+If you answer "Don't Allow", Volume Split cannot change any volume and the menu says so; enable it in **System Settings → Privacy & Security → Screen & System Audio Recording** (*System Audio Recording Only*). Because the app is not signed with a developer certificate, macOS may ask again after an update.
+
 ## Troubleshooting
 
 - The log is in `~/Library/Logs/VolumeSplit/volume-split.log`.
-- If an adjusted application goes silent instead of quieter, the audio permission is probably missing: check **System Settings → Privacy & Security → Screen & System Audio Recording** and make sure Volume Split is allowed under *System Audio Recording Only*.
+- If the menu says the audio permission is missing, or an application goes silent instead of quieter, check **System Settings → Privacy & Security → Screen & System Audio Recording** and make sure Volume Split is allowed under *System Audio Recording Only*.
 - **Copy diagnostics** in the menu copies a report you can paste into a bug report. Without the menu: `"/Applications/Volume Split.app/Contents/MacOS/VolumeSplit" --diagnostics`.
 - A headless check is available: while an application plays sound, run `"/Applications/Volume Split.app/Contents/MacOS/VolumeSplit" --selftest <application name>`. It prints the measured levels and a PASS or FAIL verdict.
 

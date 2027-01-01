@@ -4,6 +4,22 @@ All notable changes to Volume Split are documented here. Versions follow the `x.
 
 ## [Unreleased]
 
+## [0.6] - 2027-01-01
+
+### Fixed
+
+- Lowering an application's volume without the macOS audio permission silenced it completely and made it crackle: the capture was empty, yet the application was muted. The app now checks the permission first. If it is denied, nothing is captured, the sliders go back to where the volume really is, and the menu says "Audio permission missing" with an "Open System Settings…" entry.
+- Taps are dropped, and the sound comes back, if the permission is withdrawn while they run, or if a capture stays silent while the permission is still not granted.
+- Saved volumes are no longer applied at launch unless the permission is known to be granted, so macOS does not ask for it unexpectedly when the app starts.
+
+### Added
+
+- `Audio permission` line in the diagnostics report, and `VolumeSplit --permission` to print it.
+
+### Notes
+
+- The app is not signed with a developer certificate, so macOS treats every new build as a new application: after an update it may ask for the audio permission again.
+
 ## [0.5] - 2027-01-01
 
 ### Added

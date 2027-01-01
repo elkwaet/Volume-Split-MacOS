@@ -20,6 +20,7 @@ public enum Diagnostics {
                 ("Architecture", architecture),
                 ("Output device", HAL.defaultOutputDeviceName() ?? "unknown"),
                 ("Output device UID", HAL.defaultOutputDeviceUID() ?? "unknown"),
+                ("Audio permission", "\(AudioPermission.current()) (raw \(AudioPermission.rawValue().map(String.init) ?? "n/a"))"),
             ],
             sections: [
                 (title: "Playing now", lines: playingApps),

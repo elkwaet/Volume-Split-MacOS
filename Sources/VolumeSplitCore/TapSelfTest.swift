@@ -26,6 +26,11 @@ public enum TapSelfTest {
         // The gain is halved after this second; the checks skip two seconds after the change.
         let changeSecond = seconds >= 8 ? seconds / 2 : nil
 
+        if AudioPermission.current() == .denied {
+            AppLog.info("selftest: FAIL, the audio permission is denied for this app (\(TapError.permissionDenied))")
+            return 1
+        }
+
         let groups = AppGrouper.groups(for: AudioProcessList.outputtingProcesses())
         AppLog.info("selftest: playing applications: \(groups.map(\.name))")
         guard let group = groups.first(where: { $0.name.localizedCaseInsensitiveContains(target) }) else {
