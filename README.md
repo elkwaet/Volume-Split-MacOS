@@ -4,7 +4,7 @@ A tiny macOS menu bar app that lets you set the output volume of each applicatio
 
 It is built to stay light on resources and relies only on what macOS already provides (Core Audio process taps). No audio driver and no kernel extension to install.
 
-> **Status: early development (v0.4).** The menu lists the applications that are playing sound, each with a volume slider from 0 to 100 %. See [CHANGELOG.md](CHANGELOG.md) for progress.
+> **Status: early development (v0.5).** The menu lists the applications that are playing sound, each with a volume slider from 0 to 100 %. See [CHANGELOG.md](CHANGELOG.md) for progress.
 
 ## Requirements
 
@@ -34,6 +34,7 @@ The first time Volume Split adjusts an application, macOS asks for permission to
 
 - The log is in `~/Library/Logs/VolumeSplit/volume-split.log`.
 - If an adjusted application goes silent instead of quieter, the audio permission is probably missing: check **System Settings → Privacy & Security → Screen & System Audio Recording** and make sure Volume Split is allowed under *System Audio Recording Only*.
+- **Copy diagnostics** in the menu copies a report you can paste into a bug report. Without the menu: `"/Applications/Volume Split.app/Contents/MacOS/VolumeSplit" --diagnostics`.
 - A headless check is available: while an application plays sound, run `"/Applications/Volume Split.app/Contents/MacOS/VolumeSplit" --selftest <application name>`. It prints the measured levels and a PASS or FAIL verdict.
 
 ## Build from source

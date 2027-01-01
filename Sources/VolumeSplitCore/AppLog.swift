@@ -15,6 +15,14 @@ public enum AppLog {
         return library.appendingPathComponent("Logs/VolumeSplit/volume-split.log")
     }()
 
+    /// The last lines of the log file, oldest first.
+    public static func tail(lines count: Int) -> [String] {
+        queue.sync {
+            guard let text = try? String(contentsOf: fileURL, encoding: .utf8) else { return [] }
+            return Array(text.split(separator: "\n", omittingEmptySubsequences: true).suffix(count).map(String.init))
+        }
+    }
+
     public static func info(_ message: String) {
         let line = "\(ISO8601DateFormatter().string(from: Date())) \(message)\n"
         if echoToStandardOutput { print(message) }

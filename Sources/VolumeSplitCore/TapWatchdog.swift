@@ -35,4 +35,10 @@ struct TapWatchdog {
         rebuilds += 1
         return true
     }
+
+    /// Called after a rebuild that the watchdog itself asked for. The count of consecutive
+    /// rebuilds is kept, otherwise the cap could never be reached.
+    mutating func rebuildDone() {
+        silentTicks = 0
+    }
 }

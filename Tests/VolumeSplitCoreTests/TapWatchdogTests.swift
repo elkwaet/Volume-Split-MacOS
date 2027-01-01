@@ -41,4 +41,15 @@ import Testing
         _ = watchdog.tick(inputEnergy: 2, processIsOutputting: true)
         #expect(watchdog.rebuilds == 0)
     }
+
+    @Test func theCapHoldsWhenEveryRebuildIsReportedDone() {
+        // Reproduces the manager: after each rebuild asked by the watchdog, it calls rebuildDone().
+        var watchdog = TapWatchdog()
+        var rebuilds = 0
+        for _ in 0..<60 where watchdog.tick(inputEnergy: 0, processIsOutputting: true) {
+            watchdog.rebuildDone()
+            rebuilds += 1
+        }
+        #expect(rebuilds == TapWatchdog.maxConsecutiveRebuilds)
+    }
 }

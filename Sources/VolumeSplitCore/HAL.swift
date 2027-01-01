@@ -48,15 +48,23 @@ enum HAL {
         return status == noErr ? ids : []
     }
 
-    /// UID of the device that currently plays the system sound.
-    static func defaultOutputDeviceUID() -> String? {
+    private static func defaultOutputDevice() -> AudioObjectID? {
         var address = address(kAudioHardwarePropertyDefaultOutputDevice)
         var device = AudioObjectID(kAudioObjectUnknown)
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
         let status = AudioObjectGetPropertyData(
             AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device
         )
-        guard status == noErr, device != AudioObjectID(kAudioObjectUnknown) else { return nil }
-        return string(device, kAudioDevicePropertyDeviceUID)
+        return status == noErr && device != AudioObjectID(kAudioObjectUnknown) ? device : nil
+    }
+
+    /// UID of the device that currently plays the system sound.
+    static func defaultOutputDeviceUID() -> String? {
+        defaultOutputDevice().flatMap { string($0, kAudioDevicePropertyDeviceUID) }
+    }
+
+    /// Human readable name of the device that currently plays the system sound.
+    static func defaultOutputDeviceName() -> String? {
+        defaultOutputDevice().flatMap { string($0, kAudioObjectPropertyName) }
     }
 }

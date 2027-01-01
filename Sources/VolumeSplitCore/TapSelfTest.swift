@@ -7,7 +7,11 @@ import Foundation
 ///         taps the playing application whose name contains <name>, measures the level before
 ///         and after the gain, halves the gain halfway through and prints a verdict;
 ///     VolumeSplit --selftest-late
-///         taps a `say` process, starts a second one and checks that the tap widens to cover it.
+///         taps a `say` process, starts a second one and checks that the tap widens to cover it;
+///     VolumeSplit --selftest-watchdog <silent audio file>
+///         taps a process playing digital silence and checks that rebuilds stop at their cap;
+///     VolumeSplit --selftest-restore
+///         lowers a `say` process, drops every tap, and checks that the saved volume is applied again.
 public enum TapSelfTest {
     /// Returns the process exit code: 0 success, 1 failure, 2 usage or no matching application.
     public static func run(arguments: [String]) -> Int32 {
@@ -99,15 +103,10 @@ public enum TapSelfTest {
         }
     }
 
-    /// Starts a second `say` while the first one is tapped, and checks that the tap covers both.
-    public static func runLateProcess() -> Int32 {
-        AppLog.echoToStandardOutput = true
-        let manager = TapManager()
+    /// A `say` started from here belongs to this app in the process tree, so it is found
+    /// through its process id rather than its name.
+    private final class SayRig {
         var spawned: [Process] = []
-        defer {
-            onMain { manager.stopAll() }
-            spawned.forEach { if $0.isRunning { $0.terminate() } }
-        }
 
         func speak(_ text: String) -> Process? {
             let process = Process()
@@ -118,23 +117,43 @@ public enum TapSelfTest {
             return process
         }
 
-        // A `say` started from here belongs to this app in the process tree, so the group is
-        // found through the process id rather than the name.
-        func groupOf(_ pid: pid_t) -> AppGroup? {
-            AppGrouper.groups(for: AudioProcessList.outputtingProcesses()).first { $0.processIDs.contains(pid) }
+        func waitForGroup(of process: Process) -> AppGroup? {
+            for _ in 0..<40 {
+                Thread.sleep(forTimeInterval: 0.25)
+                let groups = AppGrouper.groups(for: AudioProcessList.outputtingProcesses())
+                if let group = groups.first(where: { $0.processIDs.contains(process.processIdentifier) }) {
+                    return group
+                }
+            }
+            return nil
         }
 
-        guard let firstSay = speak("Late helper test, first voice. One, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve, thirteen, fourteen, fifteen.") else {
-            AppLog.info("selftest-late: could not start say")
-            return 2
+        func finish() {
+            spawned.forEach { if $0.isRunning { $0.terminate() } }
+        }
+    }
+
+    private static let longSentence =
+        "Self test voice. One, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve, thirteen, fourteen, fifteen."
+
+    private static func makeTestDefaults() -> UserDefaults {
+        let defaults = UserDefaults(suiteName: "VolumeSplitSelfTest")!
+        defaults.removePersistentDomain(forName: "VolumeSplitSelfTest")
+        return defaults
+    }
+
+    /// Starts a second `say` while the first one is tapped, and checks that the tap covers both.
+    public static func runLateProcess() -> Int32 {
+        AppLog.echoToStandardOutput = true
+        let manager = TapManager(defaults: makeTestDefaults())
+        let rig = SayRig()
+        defer {
+            onMain { manager.stopAll() }
+            rig.finish()
+            UserDefaults.standard.removePersistentDomain(forName: "VolumeSplitSelfTest")
         }
 
-        var group: AppGroup?
-        for _ in 0..<40 where group == nil {
-            Thread.sleep(forTimeInterval: 0.25)
-            group = groupOf(firstSay.processIdentifier)
-        }
-        guard let first = group else {
+        guard let firstSay = rig.speak(longSentence), let first = rig.waitForGroup(of: firstSay) else {
             AppLog.info("selftest-late: the first say never appeared in the playing list")
             return 2
         }
@@ -148,7 +167,7 @@ public enum TapSelfTest {
         let before = onMain { manager.capturedObjectIDs(of: first) }
         AppLog.info("selftest-late: tapped objects before: \(before.sorted())")
 
-        _ = speak("Second voice, started late. Twenty, nineteen, eighteen, seventeen, sixteen, fifteen, fourteen, thirteen.")
+        _ = rig.speak("Second voice, started late. Twenty, nineteen, eighteen, seventeen, sixteen, fifteen, fourteen, thirteen.")
 
         var after = before
         for _ in 0..<40 where after.count <= before.count {
@@ -162,6 +181,95 @@ public enum TapSelfTest {
             return 0
         }
         AppLog.info("selftest-late: FAIL (the tap did not widen)")
+        return 1
+    }
+
+    /// Lowers an application, forgets every tap (as when the app quits), then checks that a new
+    /// manager brings the saved volume back on its own.
+    public static func runRestore() -> Int32 {
+        AppLog.echoToStandardOutput = true
+        let defaults = makeTestDefaults()
+        let rig = SayRig()
+        var managers: [TapManager] = []
+        defer {
+            onMain { managers.forEach { $0.stopAll() } }
+            rig.finish()
+            UserDefaults.standard.removePersistentDomain(forName: "VolumeSplitSelfTest")
+        }
+
+        guard let say = rig.speak(longSentence), let group = rig.waitForGroup(of: say) else {
+            AppLog.info("selftest-restore: the say process never appeared in the playing list")
+            return 2
+        }
+
+        do {
+            let first = TapManager(defaults: defaults)
+            managers.append(first)
+            try onMain { try first.setLevel(40, for: group) }
+            AppLog.info("selftest-restore: level set to 40, saved: \(first.savedLevels)")
+            onMain { first.stopAll() }
+
+            // A brand new manager, as after a relaunch of the app.
+            let second = TapManager(defaults: defaults)
+            managers.append(second)
+            onMain { second.restoreSavedLevels() }
+            let level = onMain { second.level(of: group) }
+            let captured = onMain { second.capturedObjectIDs(of: group) }
+            AppLog.info("selftest-restore: after restore level=\(level), captured objects=\(captured.sorted())")
+
+            if level == 40 && !captured.isEmpty {
+                AppLog.info("selftest-restore: PASS (the saved volume was applied again)")
+                return 0
+            }
+            AppLog.info("selftest-restore: FAIL")
+            return 1
+        } catch {
+            AppLog.info("selftest-restore: FAIL, \(error)")
+            return 1
+        }
+    }
+
+    /// Taps a process that plays pure digital silence and checks that the watchdog gives up
+    /// after its cap instead of rebuilding the tap forever.
+    public static func runWatchdog(silentFile: String) -> Int32 {
+        AppLog.echoToStandardOutput = true
+        let manager = TapManager(defaults: makeTestDefaults())
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
+        process.arguments = [silentFile]
+        defer {
+            onMain { manager.stopAll() }
+            if process.isRunning { process.terminate() }
+            UserDefaults.standard.removePersistentDomain(forName: "VolumeSplitSelfTest")
+        }
+        do { try process.run() } catch {
+            AppLog.info("selftest-watchdog: could not start afplay: \(error)")
+            return 2
+        }
+
+        let rig = SayRig()
+        guard let group = rig.waitForGroup(of: process) else {
+            AppLog.info("selftest-watchdog: afplay never appeared in the playing list")
+            return 2
+        }
+        do {
+            try onMain { try manager.setLevel(50, for: group) }
+        } catch {
+            AppLog.info("selftest-watchdog: FAIL, \(error)")
+            return 1
+        }
+
+        Thread.sleep(forTimeInterval: 16)
+        let afterCap = onMain { manager.watchdogRebuilds(of: group) }
+        Thread.sleep(forTimeInterval: 8)
+        let later = onMain { manager.watchdogRebuilds(of: group) }
+        AppLog.info("selftest-watchdog: consecutive rebuilds after 16 s: \(afterCap), after 24 s: \(later)")
+
+        if afterCap == TapWatchdog.maxConsecutiveRebuilds && later == afterCap {
+            AppLog.info("selftest-watchdog: PASS (the watchdog stopped at its cap)")
+            return 0
+        }
+        AppLog.info("selftest-watchdog: FAIL")
         return 1
     }
 

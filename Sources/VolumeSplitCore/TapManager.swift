@@ -9,7 +9,9 @@ import Foundation
 /// - when the output device changes (headphones, HDMI), every tap is rebuilt;
 /// - when an application starts a new audio process (a browser tab), the tap is widened;
 /// - when a tap captures only silence while its application plays, it is rebuilt.
-/// With no tap, none of this runs.
+/// With no tap, and no saved level waiting for its application, none of this runs.
+///
+/// Levels chosen by the user are saved, and applied again when the application is back.
 ///
 /// Use it from the main thread only.
 public final class TapManager {
@@ -28,8 +30,24 @@ public final class TapManager {
     private var listener: HALListener?
     private var currentOutputUID: String?
     private var watchdogTimer: Timer?
+    private let defaults: UserDefaults
+    private static let savedLevelsKey = "levels"
 
-    public init() {}
+    /// `defaults` holds the saved levels; tests and self-tests pass their own suite.
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    /// Levels saved for applications, below 100 %, by application path.
+    public var savedLevels: [String: Int] {
+        defaults.dictionary(forKey: Self.savedLevelsKey) as? [String: Int] ?? [:]
+    }
+
+    private func save(_ percent: Int, forPath path: String) {
+        var levels = savedLevels
+        if percent >= 100 { levels.removeValue(forKey: path) } else { levels[path] = percent }
+        defaults.set(levels, forKey: Self.savedLevelsKey)
+    }
 
     /// Converts a slider position (0 to 100, clamped) into an amplitude factor.
     public static func gain(forPercent percent: Int) -> Float {
@@ -44,6 +62,11 @@ public final class TapManager {
     /// Volume of an application in percent: 100 when it is not adjusted.
     public func level(of group: AppGroup) -> Int {
         entries[group.path]?.percent ?? 100
+    }
+
+    /// Consecutive rebuilds triggered by a silent capture, for diagnostics and tests.
+    public func watchdogRebuilds(of group: AppGroup) -> Int {
+        entries[group.path]?.watchdog.rebuilds ?? 0
     }
 
     /// Core Audio objects captured for an application, for diagnostics and tests.
@@ -67,18 +90,48 @@ public final class TapManager {
                 entry.percent = percent
                 entries[group.path] = entry
             }
+            save(percent, forPath: group.path)
             return
         }
 
-        guard percent < 100 else { return }
+        guard percent < 100 else {
+            save(percent, forPath: group.path)
+            return
+        }
         // Capture every audio process of the application, playing or not, so that a
         // helper that starts playing later is already covered.
         let members = Self.fullGroup(matching: group) ?? group
         let session = try TapSession(objectIDs: members.objectIDs, gain: Self.gain(forPercent: percent))
         try session.start()
         entries[group.path] = Entry(group: members, session: session, percent: percent)
+        save(percent, forPath: group.path)
         AppLog.info("tap started: \(group.name) pids=\(members.processIDs) level=\(percent) %")
         updateMonitoring()
+    }
+
+    /// Applies the saved levels to the applications that are running now.
+    /// Called at launch, and again whenever an application starts using audio.
+    public func restoreSavedLevels() {
+        let saved = savedLevels
+        if !saved.isEmpty {
+            let groups = AppGrouper.groups(for: AudioProcessList.allProcesses())
+            for group in groups where entries[group.path] == nil {
+                guard let level = saved[group.path] else { continue }
+                do {
+                    try setLevel(level, for: group)
+                } catch {
+                    AppLog.info("could not restore \(level) % for \(group.name): \(error)")
+                }
+            }
+        }
+        updateMonitoring()
+    }
+
+    /// One line per adjusted application, for the diagnostics.
+    public var summaryLines: [String] {
+        entries.values
+            .sorted { $0.group.name < $1.group.name }
+            .map { "\($0.group.name): \($0.percent) %, audio objects \($0.group.objectIDs)" }
     }
 
     /// Drops the taps of applications that have quit.
@@ -107,12 +160,15 @@ public final class TapManager {
 
     // MARK: - Keeping taps working
 
-    /// Starts the listeners and the watchdog while there are taps, stops them otherwise.
+    /// Starts the listeners while there are taps or saved levels to apply, and the watchdog
+    /// while there are taps. Stops them otherwise.
     private func updateMonitoring() {
         if entries.isEmpty {
-            listener = nil
             watchdogTimer?.invalidate()
             watchdogTimer = nil
+        }
+        if entries.isEmpty && savedLevels.isEmpty {
+            listener = nil
             return
         }
         if listener == nil {
@@ -123,7 +179,7 @@ public final class TapManager {
                 self?.audioConfigurationChanged()
             }
         }
-        if watchdogTimer == nil {
+        if watchdogTimer == nil, !entries.isEmpty {
             watchdogTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 self?.watchdogTick()
             }
@@ -133,6 +189,7 @@ public final class TapManager {
     /// The output device or the list of audio processes changed.
     private func audioConfigurationChanged() {
         pruneQuitApplications()
+        restoreSavedLevels()
         guard !entries.isEmpty else { return }
 
         // A new output device invalidates every aggregate device, so rebuild everything.
@@ -164,14 +221,14 @@ public final class TapManager {
             let rebuildNow = entry.watchdog.tick(inputEnergy: energy, processIsOutputting: outputting)
             entries[path] = entry
             if rebuildNow {
-                rebuild(path, group: nil, reason: "silent capture while \(entry.group.name) plays")
+                rebuild(path, group: nil, reason: "silent capture while \(entry.group.name) plays", askedByWatchdog: true)
             }
         }
     }
 
     /// Replaces the session of an application. The new tap is running before the old one
     /// stops, so the original sound is never heard at full volume in between.
-    private func rebuild(_ path: String, group newGroup: AppGroup?, reason: String) {
+    private func rebuild(_ path: String, group newGroup: AppGroup?, reason: String, askedByWatchdog: Bool = false) {
         guard var entry = entries[path] else { return }
         let group = newGroup ?? Self.fullGroup(matching: entry.group) ?? entry.group
         do {
@@ -180,7 +237,11 @@ public final class TapManager {
             let old = entry.session
             entry.session = session
             entry.group = group
-            entry.watchdog = TapWatchdog()
+            if askedByWatchdog {
+                entry.watchdog.rebuildDone()
+            } else {
+                entry.watchdog = TapWatchdog()
+            }
             entry.lastStats = .zero
             entries[path] = entry
             old.stop()

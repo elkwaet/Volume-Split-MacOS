@@ -4,6 +4,27 @@ All notable changes to Volume Split are documented here. Versions follow the `x.
 
 ## [Unreleased]
 
+## [0.5] - 2027-01-01
+
+### Added
+
+- Volumes are remembered: an application you lowered comes back at the same volume the next time it plays, even after restarting Volume Split.
+- Click an application's icon to mute it; click again to restore its previous volume. A muted application shows "Muted".
+- "Launch at login" entry in the menu.
+- "Copy diagnostics" entry in the menu: copies a plain text report (versions, output device, playing and adjusted applications, end of the log) that can be pasted into a bug report.
+- `VolumeSplit --selftest-restore`: headless check that a saved volume is applied again.
+
+- `VolumeSplit --diagnostics`: prints the same report as "Copy diagnostics", without opening the menu.
+- `VolumeSplit --selftest-watchdog <silent audio file>`: headless check of the silent-capture cap.
+
+### Fixed
+
+- A capture that stayed silent while its application was playing (for example a paused browser tab that still holds the audio output) was rebuilt every three seconds without end, instead of stopping after three attempts. Introduced in 0.4.
+
+### Changed
+
+- While a saved volume is waiting for its application to start, the app only listens for new audio processes; nothing else runs.
+
 ## [0.4] - 2027-01-01
 
 ### Added

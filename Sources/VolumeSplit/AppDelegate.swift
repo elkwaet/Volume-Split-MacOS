@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import VolumeSplitCore
 
 /// Owns the menu bar item. The menu lists the applications that are playing sound,
@@ -14,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var shownGroups: [AppGroup]?
     private var iconCache: [String: NSImage] = [:]
     private var lastError: String?
+    private var volumeBeforeMute: [String: Int] = [:]
     private let taps = TapManager()
 
     private static let iconSize = NSSize(width: 18, height: 18)
@@ -36,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         statusItem = item
+
+        // Bring back the volumes chosen in a previous session.
+        taps.restoreSavedLevels()
 
         // After a sleep the audio hardware may have changed: rebuild the taps.
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -124,6 +129,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 row.onChange = { [weak self] percent in
                     self?.setLevel(percent, for: group)
                 }
+                row.onMuteToggle = { [weak self, weak row] in
+                    guard let self, let row else { return }
+                    let target: Int
+                    if row.percent > 0 {
+                        self.volumeBeforeMute[group.path] = row.percent
+                        target = 0
+                    } else {
+                        target = self.volumeBeforeMute[group.path] ?? 100
+                    }
+                    row.setPercent(target)
+                    self.setLevel(target, for: group)
+                }
                 let item = NSMenuItem()
                 item.view = row
                 menu.addItem(item)
@@ -138,6 +155,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
+
+        let loginItem = NSMenuItem(title: "Launch at login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+        loginItem.target = self
+        loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        menu.addItem(loginItem)
+
+        let diagnosticsItem = NSMenuItem(
+            title: "Copy diagnostics", action: #selector(copyDiagnostics), keyEquivalent: ""
+        )
+        diagnosticsItem.target = self
+        menu.addItem(diagnosticsItem)
+
+        menu.addItem(.separator())
         menu.addItem(
             NSMenuItem(
                 title: "Quit \(AppInfo.displayName)",
@@ -145,6 +175,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 keyEquivalent: "q"
             )
         )
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        let service = SMAppService.mainApp
+        do {
+            if service.status == .enabled {
+                try service.unregister()
+            } else {
+                try service.register()
+            }
+            lastError = service.status == .requiresApproval
+                ? "Allow Volume Split in System Settings > General > Login Items" : nil
+        } catch {
+            lastError = "Launch at login failed: \(error.localizedDescription)"
+            AppLog.info("launch at login failed: \(error)")
+        }
+        shownGroups = nil
+    }
+
+    @objc private func copyDiagnostics() {
+        let playing = AppGrouper.groups(for: AudioProcessList.outputtingProcesses()).map(\.name)
+        let report = Diagnostics.makeReport(
+            appVersion: AppInfo.versionString(from: Bundle.main.infoDictionary),
+            adjustedLines: taps.summaryLines,
+            playingApps: playing
+        )
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(report, forType: .string)
+        AppLog.info("diagnostics copied to the clipboard")
     }
 
     private func setLevel(_ percent: Int, for group: AppGroup) {
