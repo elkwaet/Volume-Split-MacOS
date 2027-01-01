@@ -4,7 +4,7 @@ A tiny macOS menu bar app that lets you set the output volume of each applicatio
 
 It is built to stay light on resources and relies only on what macOS already provides (Core Audio process taps). No audio driver and no kernel extension to install.
 
-> **Status: early development (v0.3).** The menu lists the applications that are playing sound, each with a volume slider from 0 to 100 %. See [CHANGELOG.md](CHANGELOG.md) for progress.
+> **Status: early development (v0.4).** The menu lists the applications that are playing sound, each with a volume slider from 0 to 100 %. See [CHANGELOG.md](CHANGELOG.md) for progress.
 
 ## Requirements
 

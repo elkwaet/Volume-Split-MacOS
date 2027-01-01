@@ -9,10 +9,13 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 let application = NSApplication.shared
 application.setActivationPolicy(.accessory)
 
-if arguments.first == "--selftest" {
+if arguments.first == "--selftest" || arguments.first == "--selftest-late" {
     // The test runs off the main thread while the main run loop spins, so that macOS
-    // can show the audio permission prompt if it needs to.
+    // can show the audio permission prompt and deliver its events if it needs to.
     DispatchQueue.global().async {
+        if arguments.first == "--selftest-late" {
+            exit(TapSelfTest.runLateProcess())
+        }
         exit(TapSelfTest.run(arguments: Array(arguments.dropFirst())))
     }
     application.run()

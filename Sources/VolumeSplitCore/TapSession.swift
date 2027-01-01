@@ -32,6 +32,8 @@ public struct TapStats: Sendable {
     public var outputSquareSum: Double
     public var samples: Int
 
+    public static let zero = TapStats(callbacks: 0, mismatches: 0, inputSquareSum: 0, outputSquareSum: 0, samples: 0)
+
     public var inputRMS: Double { samples > 0 ? (inputSquareSum / Double(samples)).squareRoot() : 0 }
     public var outputRMS: Double { samples > 0 ? (outputSquareSum / Double(samples)).squareRoot() : 0 }
 }

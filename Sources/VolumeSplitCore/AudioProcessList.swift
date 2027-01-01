@@ -14,24 +14,39 @@ public struct AudioProcess: Equatable, Sendable {
     }
 }
 
-/// Lists the processes that are playing sound right now.
+/// Lists the processes known to Core Audio.
 public enum AudioProcessList {
     /// Processes whose audio output is currently running.
     /// One call costs about ten milliseconds and needs no permission.
     public static func outputtingProcesses() -> [AudioProcess] {
+        processes(onlyOutputting: true)
+    }
+
+    /// Every process that has a Core Audio object, playing or not. A browser keeps the
+    /// helper processes of its tabs here even while they are silent.
+    public static func allProcesses() -> [AudioProcess] {
+        processes(onlyOutputting: false)
+    }
+
+    private static func processes(onlyOutputting: Bool) -> [AudioProcess] {
         let system = AudioObjectID(kAudioObjectSystemObject)
         let objectIDs = HAL.objectIDs(of: system, kAudioHardwarePropertyProcessObjectList)
 
         return objectIDs.compactMap { objectID in
-            guard HAL.uint32(objectID, kAudioProcessPropertyIsRunningOutput) == 1,
-                  let pid = HAL.pid(objectID) else {
+            if onlyOutputting, HAL.uint32(objectID, kAudioProcessPropertyIsRunningOutput) != 1 {
                 return nil
             }
+            guard let pid = HAL.pid(objectID) else { return nil }
             return AudioProcess(
                 objectID: objectID,
                 pid: pid,
                 bundleID: HAL.string(objectID, kAudioProcessPropertyBundleID)
             )
         }
+    }
+
+    /// True if any of these Core Audio processes is playing sound right now.
+    static func isAnyOutputting(_ objectIDs: [UInt32]) -> Bool {
+        objectIDs.contains { HAL.uint32($0, kAudioProcessPropertyIsRunningOutput) == 1 }
     }
 }

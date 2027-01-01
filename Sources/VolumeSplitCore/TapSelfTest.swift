@@ -1,10 +1,13 @@
 import Foundation
 
-/// Headless check of the tap, started with `VolumeSplit --selftest <name> [gain] [seconds]`.
+/// Headless checks of the tap, started from the command line so that they can run without
+/// opening the menu:
 ///
-/// It taps the playing application whose name contains `<name>`, measures the level before
-/// and after the gain, and prints a verdict. Halfway through it halves the gain to check
-/// that a live volume change is applied. It lets the tap be verified without opening the menu.
+///     VolumeSplit --selftest <name> [gain] [seconds]
+///         taps the playing application whose name contains <name>, measures the level before
+///         and after the gain, halves the gain halfway through and prints a verdict;
+///     VolumeSplit --selftest-late
+///         taps a `say` process, starts a second one and checks that the tap widens to cover it.
 public enum TapSelfTest {
     /// Returns the process exit code: 0 success, 1 failure, 2 usage or no matching application.
     public static func run(arguments: [String]) -> Int32 {
@@ -94,5 +97,76 @@ public enum TapSelfTest {
             AppLog.info("selftest: FAIL, \(error)")
             return 1
         }
+    }
+
+    /// Starts a second `say` while the first one is tapped, and checks that the tap covers both.
+    public static func runLateProcess() -> Int32 {
+        AppLog.echoToStandardOutput = true
+        let manager = TapManager()
+        var spawned: [Process] = []
+        defer {
+            onMain { manager.stopAll() }
+            spawned.forEach { if $0.isRunning { $0.terminate() } }
+        }
+
+        func speak(_ text: String) -> Process? {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/say")
+            process.arguments = ["-v", "Daniel", text]
+            do { try process.run() } catch { return nil }
+            spawned.append(process)
+            return process
+        }
+
+        // A `say` started from here belongs to this app in the process tree, so the group is
+        // found through the process id rather than the name.
+        func groupOf(_ pid: pid_t) -> AppGroup? {
+            AppGrouper.groups(for: AudioProcessList.outputtingProcesses()).first { $0.processIDs.contains(pid) }
+        }
+
+        guard let firstSay = speak("Late helper test, first voice. One, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve, thirteen, fourteen, fifteen.") else {
+            AppLog.info("selftest-late: could not start say")
+            return 2
+        }
+
+        var group: AppGroup?
+        for _ in 0..<40 where group == nil {
+            Thread.sleep(forTimeInterval: 0.25)
+            group = groupOf(firstSay.processIdentifier)
+        }
+        guard let first = group else {
+            AppLog.info("selftest-late: the first say never appeared in the playing list")
+            return 2
+        }
+
+        do {
+            try onMain { try manager.setLevel(50, for: first) }
+        } catch {
+            AppLog.info("selftest-late: FAIL, \(error)")
+            return 1
+        }
+        let before = onMain { manager.capturedObjectIDs(of: first) }
+        AppLog.info("selftest-late: tapped objects before: \(before.sorted())")
+
+        _ = speak("Second voice, started late. Twenty, nineteen, eighteen, seventeen, sixteen, fifteen, fourteen, thirteen.")
+
+        var after = before
+        for _ in 0..<40 where after.count <= before.count {
+            Thread.sleep(forTimeInterval: 0.25)
+            after = onMain { manager.capturedObjectIDs(of: first) }
+        }
+        AppLog.info("selftest-late: tapped objects after: \(after.sorted())")
+
+        if after.count > before.count {
+            AppLog.info("selftest-late: PASS (the tap now covers the late process)")
+            return 0
+        }
+        AppLog.info("selftest-late: FAIL (the tap did not widen)")
+        return 1
+    }
+
+    /// Runs a block on the main thread, where the run loop delivers the Core Audio events.
+    private static func onMain<T>(_ work: () throws -> T) rethrows -> T {
+        try DispatchQueue.main.sync(execute: work)
     }
 }

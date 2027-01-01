@@ -4,6 +4,21 @@ All notable changes to Volume Split are documented here. Versions follow the `x.
 
 ## [Unreleased]
 
+## [0.4] - 2027-01-01
+
+### Added
+
+- The volume follows you when the output device changes (headphones, Bluetooth, HDMI): every adjusted application is captured again on the new device.
+- An application that starts a new audio process while it is adjusted (a new browser tab, for example) is covered automatically, so its sound never escapes at full volume.
+- A capture that goes silent while its application is playing is rebuilt automatically, up to three times in a row.
+- Adjusted applications are captured again after the Mac wakes from sleep.
+- Quitting with `kill` or Ctrl-C now gives every application its normal sound back, like the Quit menu entry.
+- `VolumeSplit --selftest-late`: headless check that the capture widens when a second process starts.
+
+### Changed
+
+- All of this only runs while at least one application is adjusted. With every slider at 100 % the app does nothing in the background.
+
 ## [0.3] - 2027-01-01
 
 ### Added

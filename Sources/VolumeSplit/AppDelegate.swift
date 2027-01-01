@@ -8,6 +8,8 @@ import VolumeSplitCore
 /// refreshed once a second only while the menu stays open.
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
+    private var termSource: DispatchSourceSignal?
+    private var intSource: DispatchSourceSignal?
     private var refreshTimer: Timer?
     private var shownGroups: [AppGroup]?
     private var iconCache: [String: NSImage] = [:]
@@ -34,6 +36,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         statusItem = item
+
+        // After a sleep the audio hardware may have changed: rebuild the taps.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.taps.rebuildAll(reason: "wake from sleep")
+        }
+
+        // `kill` (SIGTERM) and Ctrl-C quit normally, so that every application gets its sound back.
+        for signalNumber in [SIGTERM, SIGINT] {
+            signal(signalNumber, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
+            source.setEventHandler { NSApp.terminate(nil) }
+            source.resume()
+            if signalNumber == SIGTERM { termSource = source } else { intSource = source }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
