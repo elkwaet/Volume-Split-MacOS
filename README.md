@@ -1,10 +1,14 @@
+<p align="center">
+  <img src="Resources/Logo/volumesplit-logo.png" width="128" alt="Volume Split logo">
+</p>
+
 # Volume Split
 
 A tiny macOS menu bar app that lets you set the output volume of each application separately: lower Chrome without touching the voice of `say` in your terminal, or keep VLC loud while Spotify stays quiet.
 
 It is built to stay light on resources and relies only on what macOS already provides (Core Audio process taps). No audio driver and no kernel extension to install.
 
-> **Status: early development (v0.8).** The menu lists the applications that are playing sound, each with a volume slider from 0 to 100 %. See [CHANGELOG.md](CHANGELOG.md) for progress.
+> **Status: early development (v0.9).** The menu lists the applications that are playing sound, each with a volume slider from 0 to 100 %. See [CHANGELOG.md](CHANGELOG.md) for progress.
 
 ## Requirements
 
@@ -66,6 +70,8 @@ scripts/bundle.sh             # universal VolumeSplit.app in dist/, signed ad ho
 scripts/bundle.sh --zip       # same, plus a zip and its SHA-256
 scripts/bundle.sh --dmg       # same, plus a disk image (drag to Applications)
 ```
+
+The icons are generated from `Resources/Logo/volumesplit-logo.png` with `swift scripts/make-icons.swift Resources/Logo/volumesplit-logo.png Resources`.
 
 During development you can set `SIGN_IDENTITY` to a local self-signed certificate so macOS keeps the audio permission across rebuilds.
 

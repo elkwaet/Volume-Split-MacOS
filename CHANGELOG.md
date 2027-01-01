@@ -4,6 +4,13 @@ All notable changes to Volume Split are documented here. Versions follow the `x.
 
 ## [Unreleased]
 
+## [0.9] - 2027-01-01
+
+### Added
+
+- Volume Split now has a logo: an application icon (Launchpad, Spotlight, Finder, the disk image) and a monochrome menu bar icon that follows the light or dark menu bar.
+- The logo artwork is kept in `Resources/Logo`, and `scripts/make-icons.swift` rebuilds the icon files from it.
+
 ## [0.8] - 2027-01-01
 
 ### Changed

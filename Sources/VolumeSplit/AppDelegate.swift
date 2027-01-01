@@ -25,11 +25,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
         if let button = item.button {
-            let image = NSImage(
-                systemSymbolName: "speaker.wave.2.fill",
-                accessibilityDescription: AppInfo.displayName
-            )
+            // The project's own icon when the bundle carries one, a system speaker otherwise.
+            let image = NSImage(named: "MenuBarIcon")
+                ?? NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: AppInfo.displayName)
             image?.isTemplate = true
+            image?.accessibilityDescription = AppInfo.displayName
             button.image = image
         }
 

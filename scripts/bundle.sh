@@ -45,6 +45,33 @@ lipo -create "${binaries[@]}" -output "$APP/Contents/MacOS/$EXECUTABLE"
 
 sed "s/__VERSION__/$VERSION/g" Resources/Info.plist.in > "$APP/Contents/Info.plist"
 
+# Application icon: drop a 1024 x 1024 PNG in Resources/AppIcon.png and it is turned into
+# an .icns file. Without it the app simply keeps the generic macOS icon.
+if [[ -f Resources/AppIcon.png ]]; then
+    width="$(sips -g pixelWidth Resources/AppIcon.png | awk '/pixelWidth/ {print $2}')"
+    height="$(sips -g pixelHeight Resources/AppIcon.png | awk '/pixelHeight/ {print $2}')"
+    if [[ "$width" != "$height" || "$width" -lt 1024 ]]; then
+        echo "Resources/AppIcon.png must be square and at least 1024 x 1024 (it is ${width} x ${height})." >&2
+        exit 1
+    fi
+    iconset="$(mktemp -d)/AppIcon.iconset"
+    mkdir -p "$iconset"
+    for size in 16 32 128 256 512; do
+        sips -z "$size" "$size" Resources/AppIcon.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
+        sips -z "$((size * 2))" "$((size * 2))" Resources/AppIcon.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+    done
+    iconutil -c icns "$iconset" -o "$APP/Contents/Resources/AppIcon.icns"
+    rm -rf "$(dirname "$iconset")"
+fi
+
+# Menu bar icon (optional): a black shape on a transparent background, 18 points high.
+# Resources/MenuBarIcon.png is the 1x image (18 px) and MenuBarIcon@2x.png the 2x one (36 px).
+for name in MenuBarIcon.png MenuBarIcon@2x.png; do
+    if [[ -f "Resources/$name" ]]; then
+        cp "Resources/$name" "$APP/Contents/Resources/$name"
+    fi
+done
+
 codesign --force --sign "$IDENTITY" --identifier "$BUNDLE_ID" "$APP"
 codesign --verify --strict "$APP"
 
